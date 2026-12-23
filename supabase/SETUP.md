@@ -41,11 +41,78 @@ The migration and indexes make the application tenant-aware and avoid downloadin
 
 Before applying the organization migration to a live project, take a database backup and test it against a staging copy. Backfilling `organization_id` and building search indexes can scan/rewrite existing tables and take locks; schedule the change for an appropriate maintenance window for large production datasets.
 
-## WhatsApp follow-up
+## WhatsApp Cloud API backend
 
-The CRM does not send messages through the Meta API. On a lead row, the WhatsApp icon opens `wa.me` in a new tab; WhatsApp Desktop or WhatsApp Web can handle the link. The lead's number is used as the recipient, and a personalized Vidyavriddhi follow-up is prefilled for the user to review and send manually. The CRM does not need WhatsApp API credentials, templates, webhooks, or a database migration for this workflow.
+The backend now includes a server-only Meta WhatsApp Cloud API service (`lib/whatsapp/`) and a signed webhook at `/api/webhooks/whatsapp`. The older `/api/whatsapp/webhook` route remains for compatibility. It supports text, approved template, and media messages, secure media lookup/download, account details, connection validation, timeouts, bounded retries, and structured logs. The Inbox UI reads real organization-scoped conversations and messages from Supabase; it no longer uses mock data in the production flow.
 
-Store phone numbers with the country calling code (for example, `+919876543210`). The draft is not sent automatically; the user must review it and tap **Send** in WhatsApp. Respect the student's recorded contact preferences and obtain consent before sending a message. The WhatsApp Cloud API, automated delivery tracking, bulk campaigns, SMS, AI calling, and cloud telephony are not connected.
+### 1. Apply the inbox migration
+
+After `schema.sql` and the multi-tenant migration, run:
+
+```text
+supabase/migrations/20261224000000_whatsapp_shared_inbox.sql
+supabase/migrations/20261224000001_whatsapp_webhook_recovery.sql
+supabase/migrations/20261224000002_whatsapp_inbox_runtime.sql
+supabase/migrations/20261224000003_whatsapp_media_messaging.sql
+supabase/migrations/20261224000004_whatsapp_team_inbox_audit.sql
+supabase/migrations/20261224000005_whatsapp_templates_automation.sql
+```
+
+The first adds the WhatsApp account, contact, conversation, message, note, webhook-event, and template tables with organization-scoped RLS. The second adds retry metadata and a normalized event payload for durable webhook recovery. The third adds the 24-hour customer-service-window timestamps, conversation previews, and contact opt-in state used by the live Inbox. The fourth adds private `whatsapp-media` storage, organization-scoped storage policies, and media metadata columns. The fifth adds a database-level audit trail for conversation assignment and status changes. The sixth extends template metadata and adds deduplicated WhatsApp automation rules and execution logs. None changes or deletes existing CRM tables.
+
+### Team inbox roles
+
+- `owner` and `admin` can view and manage every conversation in their organization, reassign or unassign any conversation, and close or reopen any conversation.
+- `member` (sales executive) can claim an unassigned conversation, manage their own assigned conversations, and add internal notes.
+- Every API request still resolves the active organization from the signed-in user's membership; a client-supplied tenant ID is never trusted.
+- Internal notes are stored separately from messages and are never sent to WhatsApp.
+
+### 2. Configure server-only variables
+
+Add these to `.env` (never use a `NEXT_PUBLIC_` prefix for secrets):
+
+```dotenv
+META_APP_ID=
+META_APP_SECRET=
+META_GRAPH_API_VERSION=
+META_WEBHOOK_VERIFY_TOKEN=
+META_WEBHOOK_URL=https://your-domain.example/api/webhooks/whatsapp
+WHATSAPP_CREDENTIAL_ENCRYPTION_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+```
+
+`WHATSAPP_CREDENTIAL_ENCRYPTION_KEY` must be 32 bytes, base64 or 64 hex characters. Generate it with:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Access tokens are stored only as AES-256-GCM ciphertext in `whatsapp_accounts`; the encryption key must stay in a server-side secret manager. Never store a plaintext permanent token, and never send a token to the browser.
+
+### 3. Configure the Meta app
+
+1. Create or open a Meta business app and add the WhatsApp product.
+2. Use the Meta test number or an authorized business number, and copy its **Phone number ID** and WABA ID.
+3. In the app dashboard, set the webhook callback URL to `META_WEBHOOK_URL` and the verify token to `META_WEBHOOK_VERIFY_TOKEN`.
+4. Subscribe to the `messages` webhook field.
+5. Copy the app ID and app secret into the server-only variables.
+6. Register the number and complete Meta business verification before production use.
+
+### 4. Connect a tenant account
+
+Create a `whatsapp_accounts` row for the organization with its WABA ID, phone number ID, display number, and verified name. Store its access token through a trusted server-side onboarding flow that calls `encryptAccessToken()`; never accept a token from a browser form without authentication and HTTPS.
+
+### 5. Operational notes
+
+- Meta accepts a send request separately from delivery. The API returns a `wamid`; delivery/read/failed statuses arrive through the webhook.
+- Media URLs expire after about five minutes. Fetch and store media promptly in private storage; never return the temporary URL to the browser.
+- Respect opt-in, the 24-hour customer service window, approved templates, and Meta messaging limits.
+- Use the `wa.me` draft on a lead row as a fallback when no WhatsApp account is connected.
+- The webhook persists a normalized event, acknowledges Meta quickly, and processes it with Next.js `after()`. Failed or stale events can be retried by a workspace owner/admin through `POST /api/webhooks/whatsapp/recover`.
+- See `docs/whatsapp-webhook-testing.md` for signed test payloads and verification steps. Use the Meta test number or a staging tenant; never inject simulated messages into production.
+- Realtime inbox updates use Socket.IO through the custom `server.ts`. See `docs/whatsapp-realtime.md` for authentication, rooms, deployment requirements, and isolation tests.
+
+The current implementation has not been exercised against a live Meta test number in this environment because no Meta credentials or phone-number ID are configured. Unit tests use a mocked Graph API.
 
 ## Scheduled automation
 

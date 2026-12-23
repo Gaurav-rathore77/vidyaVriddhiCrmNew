@@ -6,6 +6,7 @@ import {
   BellRing,
   FileStack,
   Landmark,
+  MessageCircle,
   Target,
   TrendingUp,
   Workflow,
@@ -26,6 +27,7 @@ export const navGroups: NavGroup[] = [
     label: "Student CRM",
     items: [
       { title: "Leads", href: "/leads", icon: Target, moduleKey: "leads" },
+      { title: "WhatsApp Inbox", href: "/inbox", icon: MessageCircle, moduleKey: "inbox" },
       { title: "Pipeline", href: "/pipeline", icon: Workflow, moduleKey: "pipeline" },
       { title: "Students", href: "/students", icon: GraduationCap, moduleKey: "students" },
       { title: "Follow-ups", href: "/follow-ups", icon: BellRing, moduleKey: "follow-ups" },

@@ -96,7 +96,7 @@ export function UserManagementView() {
 
   function applyPreset(preset: "counsellor" | "admissions" | "viewer") {
     if (preset === "counsellor") {
-      setSelectedModules(["dashboard", "leads", "follow-ups", "students", "activities"]);
+      setSelectedModules(["dashboard", "leads", "inbox", "follow-ups", "students", "activities"]);
     } else if (preset === "admissions") {
       setSelectedModules(["dashboard", "colleges", "applications", "documents", "payments"]);
     } else if (preset === "viewer") {

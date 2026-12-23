@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCrmCollection } from "@/hooks/use-crm-collection";
+import { WhatsAppTemplateManager } from "@/components/inbox/whatsapp-template-manager";
+import { WhatsAppAutomationSettings } from "@/components/inbox/whatsapp-automation-settings";
 import { createClient } from "@/lib/supabase/client";
 import { z } from "zod";
 
@@ -250,6 +252,11 @@ export function SettingsWorkspace() {
           </CardContent>
         </Card>
       </div>
+
+      <WhatsAppTemplateManager
+        canManage={activeWorkspace?.role === "owner" || activeWorkspace?.role === "admin"}
+      />
+      <WhatsAppAutomationSettings />
     </div>
   );
 }
