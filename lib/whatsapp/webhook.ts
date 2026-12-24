@@ -256,7 +256,7 @@ export async function processWhatsAppWebhookEvent(
     }
 
     if (event.kind === "message_status") {
-      await handleStatus(admin, organizationId, event.status);
+      await handleStatus(admin, organizationId, event.status, account?.id);
     } else if (event.kind === "inbound_message") {
       await handleInboundMessage(admin, organizationId, account, event);
     } else if (event.kind === "message_error") {
@@ -288,6 +288,7 @@ async function resolveAccount(
       .from("whatsapp_accounts")
       .select("id, organization_id, phone_number_id")
       .eq("phone_number_id", event.phoneNumberId)
+      .neq("connection_status", "disconnected")
       .maybeSingle<ResolvedAccount>();
     if (error) throw error;
     if (data) return data;
@@ -297,6 +298,7 @@ async function resolveAccount(
       .from("whatsapp_accounts")
       .select("id, organization_id, phone_number_id")
       .eq("business_account_id", event.wabaId)
+      .neq("connection_status", "disconnected")
       .limit(1)
       .maybeSingle<ResolvedAccount>();
     if (error) throw error;
@@ -336,7 +338,7 @@ function mapStatus(value: string | null): string | null {
   return null;
 }
 
-function shouldAdvance(current: string, next: string): boolean {
+export function shouldAdvanceWhatsAppStatus(current: string, next: string): boolean {
   if (current === "failed") return false;
   if (next === "failed") return true;
   return (STATUS_RANK[next] ?? -1) > (STATUS_RANK[current] ?? -1);
@@ -358,11 +360,28 @@ async function handleStatus(
   admin: SupabaseClient,
   organizationId: string | null,
   status: JsonRecord | undefined,
+  accountId?: string | null,
 ): Promise<void> {
   if (!organizationId || !status) return;
   const wamid = asString(status.id);
   const nextStatus = mapStatus(asString(status.status));
   if (!wamid || !nextStatus) return;
+
+  const errors = sanitizeStatusErrors(status.errors);
+  if (accountId && errors.some((error) => error.code === 190)) {
+    const { error: accountError } = await admin
+      .from("whatsapp_accounts")
+      .update({ connection_status: "expired" })
+      .eq("id", accountId)
+      .eq("organization_id", organizationId);
+    if (accountError) {
+      whatsappLogger.warn("whatsapp_account_expiry_update_failed", {
+        organizationId,
+        accountId,
+        code: accountError.code,
+      });
+    }
+  }
 
   const { data: message, error } = await admin
     .from("whatsapp_messages")
@@ -380,9 +399,8 @@ async function handleStatus(
     whatsappLogger.warn("webhook_status_for_unknown_message", { organizationId });
     return;
   }
-  if (!shouldAdvance(message.status, nextStatus)) return;
+  if (!shouldAdvanceWhatsAppStatus(message.status, nextStatus)) return;
 
-  const errors = sanitizeStatusErrors(status.errors);
   const errorDetails = nextStatus === "failed" && errors.length > 0 ? { errors } : null;
   const { error: updateError } = await admin
     .from("whatsapp_messages")
@@ -1015,7 +1033,7 @@ async function applyPersistedWebhookEvent(
   if (!account && event.kind !== "change") return "ignored";
 
   if (event.kind === "message_status") {
-    await handleStatus(admin, organizationId, event.status);
+    await handleStatus(admin, organizationId, event.status, account?.id);
   } else if (event.kind === "inbound_message") {
     await handleInboundMessage(admin, organizationId, account, event);
   } else if (event.kind === "message_error") {

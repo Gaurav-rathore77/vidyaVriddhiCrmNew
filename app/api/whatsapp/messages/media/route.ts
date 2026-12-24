@@ -12,6 +12,7 @@ import {
 } from "@/lib/whatsapp/outbound-guard";
 import { createWhatsAppService } from "@/lib/whatsapp/service";
 import { createWhatsAppAdminClient } from "@/lib/whatsapp/supabase-admin";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,6 +62,13 @@ export async function POST(request: Request) {
   }
 
   const organizationId = auth.organization.organizationId;
+  const rate = checkRateLimit({
+    key: `whatsapp-media-send:${organizationId}:${auth.user.id}`,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rate.allowed) return rateLimitResponse(rate);
+
   const loaded = await loadOutboundConversationContext(
     auth.supabase,
     organizationId,

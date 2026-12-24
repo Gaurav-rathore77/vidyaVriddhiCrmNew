@@ -168,6 +168,12 @@ test("Socket.IO isolates tenants and authorizes conversation rooms", async () =>
     });
     await orgEventA;
     await noOrgEventB;
+
+    // A socket may refresh its token, but it must never switch identity.
+    const disconnected = waitFor(clientA, "disconnect");
+    clientA.emit("refresh_auth", { token: "token-b" });
+    await disconnected;
+    assert.equal(clientA.connected, false);
   } finally {
     clientA.disconnect();
     clientB.disconnect();

@@ -11,6 +11,7 @@ import {
   FileText,
   LoaderCircle,
   MapPin,
+  RotateCcw,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,13 @@ function formatFileSize(bytes: number | null | undefined): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function MessageBubble({ message }: { message: InboxMessage }) {
+export function MessageBubble({
+  message,
+  onRetry,
+}: {
+  message: InboxMessage;
+  onRetry?: () => void;
+}) {
   const outgoing = message.direction === "outgoing";
   const url = message.mediaSignedUrl ?? null;
   const mediaType = message.messageType;
@@ -185,6 +192,16 @@ export function MessageBubble({ message }: { message: InboxMessage }) {
           <span>{formatMessageTime(message.at)}</span>
           {message.status && message.status !== "received" && (
             <StatusIndicator status={message.status} outgoing={outgoing} />
+          )}
+          {outgoing && message.status === "failed" && onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="ml-0.5 inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-semibold text-white/90 underline-offset-2 hover:bg-white/10 hover:underline"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              Retry
+            </button>
           )}
         </div>
       </div>

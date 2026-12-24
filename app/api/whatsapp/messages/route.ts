@@ -11,6 +11,7 @@ import {
 import { emitConversationUpdated, emitNewMessage } from "@/lib/realtime/whatsapp-emitter";
 import { createWhatsAppService } from "@/lib/whatsapp/service";
 import { createWhatsAppAdminClient } from "@/lib/whatsapp/supabase-admin";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import type { SendMessageResult, WhatsAppMediaType } from "@/lib/whatsapp/types";
 
 export const runtime = "nodejs";
@@ -111,6 +112,12 @@ export async function POST(request: Request) {
   const auth = await getAuthenticatedClient();
   if ("response" in auth) return auth.response;
   const organizationId = auth.organization.organizationId;
+  const rate = checkRateLimit({
+    key: `whatsapp-send:${organizationId}:${auth.user.id}`,
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (!rate.allowed) return rateLimitResponse(rate);
 
   const loaded = await loadOutboundConversationContext(
     auth.supabase,

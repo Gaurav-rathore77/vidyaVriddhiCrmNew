@@ -16,6 +16,7 @@ import {
   WHATSAPP_ES_STATE_COOKIE,
 } from "@/lib/whatsapp/onboarding-security";
 import { getWhatsAppRouteAuth } from "@/lib/whatsapp/route-auth";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +44,12 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+  const rate = checkRateLimit({
+    key: `whatsapp-onboarding:${auth.organization.organizationId}:${auth.user.id}`,
+    limit: 10,
+    windowMs: 10 * 60_000,
+  });
+  if (!rate.allowed) return rateLimitResponse(rate);
 
   let input: unknown;
   try {

@@ -1,5 +1,16 @@
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+
+/** Service-role client is the only way to set trusted app_metadata. */
+function createAdminAuthClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceRoleKey) return null;
+  return createSupabaseClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 /**
  * Admin management API.
@@ -20,8 +31,8 @@ async function requireSuperAdmin() {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return { error: "Not authenticated", status: 401 };
 
-  const role = user.user_metadata?.role;
-  if (role !== "super_admin" && role !== undefined && role !== null) {
+  // app_metadata is service-role managed; never authorize from user_metadata.
+  if (user.app_metadata?.role !== "super_admin") {
     return { error: "Forbidden: Super Admin access required", status: 403 };
   }
 
@@ -85,6 +96,16 @@ export async function POST(request: Request) {
 
     const userRole = role === "super_admin" ? "super_admin" : "admin";
     const { supabase } = auth;
+    const adminClient = createAdminAuthClient();
+    if (userRole === "super_admin" && !adminClient) {
+      return Response.json(
+        {
+          error: "SUPABASE_SERVICE_ROLE_KEY is required to grant super_admin app_metadata.",
+          code: "SERVICE_ROLE_REQUIRED",
+        },
+        { status: 503 },
+      );
+    }
 
     // Sign up the new admin user
     const { data, error } = await supabase.auth.signUp({
@@ -101,6 +122,20 @@ export async function POST(request: Request) {
 
     if (error) {
       return Response.json({ error: error.message }, { status: 400 });
+    }
+
+    // app_metadata is service-role managed; user_metadata is not trusted for authorization.
+    if (data.user && adminClient) {
+      const { error: metadataError } = await adminClient.auth.admin.updateUserById(data.user.id, {
+        app_metadata: { role: userRole },
+      });
+      if (metadataError) {
+        console.error("Failed to set app_metadata role for the new admin user.", metadataError);
+        return Response.json(
+          { error: `User created, but app_metadata could not be set: ${metadataError.message}` },
+          { status: 500 },
+        );
+      }
     }
 
     // Try to record in admin_users table if available
@@ -156,6 +191,29 @@ export async function PATCH(request: Request) {
     }
 
     const { supabase } = auth;
+
+    if (role !== undefined) {
+      if (role !== "super_admin" && role !== "admin") {
+        return Response.json({ error: "Invalid role." }, { status: 400 });
+      }
+      const adminClient = createAdminAuthClient();
+      if (!adminClient) {
+        return Response.json(
+          {
+            error: "SUPABASE_SERVICE_ROLE_KEY is required to change app_metadata roles.",
+            code: "SERVICE_ROLE_REQUIRED",
+          },
+          { status: 503 },
+        );
+      }
+      const { error: metadataError } = await adminClient.auth.admin.updateUserById(userId, {
+        app_metadata: { role },
+      });
+      if (metadataError) {
+        console.error("Failed to update app_metadata role.", metadataError);
+        return Response.json({ error: metadataError.message }, { status: 500 });
+      }
+    }
 
     const updateData: Record<string, unknown> = {};
     if (allowedModules !== undefined) updateData.allowed_modules = allowedModules;

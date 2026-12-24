@@ -7,6 +7,7 @@ import {
   normalizeTemplateCategory,
 } from "@/lib/whatsapp/template-status";
 import type { MetaMessageTemplate } from "@/lib/whatsapp/types";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,12 @@ export async function POST(request: Request) {
   if (auth.organization.role !== "owner" && auth.organization.role !== "admin") {
     return Response.json({ error: "Only workspace owners and admins can sync templates." }, { status: 403 });
   }
+  const rate = checkRateLimit({
+    key: `whatsapp-template-sync:${auth.organization.organizationId}:${auth.user.id}`,
+    limit: 5,
+    windowMs: 10 * 60_000,
+  });
+  if (!rate.allowed) return rateLimitResponse(rate);
 
   let input: unknown;
   try {

@@ -166,18 +166,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const meta = data.user.user_metadata ?? {};
-      const role: UserRole = meta.role === "admin" ? "admin" : "super_admin";
-      const assignedModules: string[] = Array.isArray(meta.allowed_modules)
-        ? meta.allowed_modules
-        : [];
+      const appMeta = data.user.app_metadata ?? {};
+      const userMeta = data.user.user_metadata ?? {};
+      // app_metadata is service-role managed. Default to the least-privileged role.
+      const role: UserRole = appMeta.role === "super_admin" ? "super_admin" : "admin";
+      const assignedModules: string[] = Array.isArray(appMeta.allowed_modules)
+        ? appMeta.allowed_modules
+        : Array.isArray(userMeta.allowed_modules)
+          ? userMeta.allowed_modules
+          : [];
 
       const currentAuthUser: AuthUser = {
         id: data.user.id,
         email: data.user.email ?? "",
         role,
         allowedModules: getAccessibleModules(role, assignedModules),
-        fullName: meta.full_name ?? meta.name ?? undefined,
+        fullName: userMeta.full_name ?? userMeta.name ?? undefined,
         createdAt: data.user.created_at,
       };
 
@@ -202,6 +206,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void Promise.resolve().then(loadUser);
+  }, [loadUser]);
+
+  // Keep UI permissions in sync with the actual Supabase session.
+  // Without this, signing in leaves the demo/fallback user in state until a full reload.
+  useEffect(() => {
+    if (!getSupabaseConfig()) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const { data: { subscription } } = createClient().auth.onAuthStateChange((event) => {
+      if (
+        event === "SIGNED_IN"
+        || event === "SIGNED_OUT"
+        || event === "TOKEN_REFRESHED"
+        || event === "USER_UPDATED"
+      ) {
+        // Defer to avoid calling auth.getUser() inside the auth callback (can deadlock).
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void loadUser(), 0);
+      }
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.unsubscribe();
+    };
   }, [loadUser]);
 
   const canAccess = useCallback(

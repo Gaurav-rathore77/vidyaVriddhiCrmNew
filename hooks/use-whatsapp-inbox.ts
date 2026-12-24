@@ -794,6 +794,32 @@ export function useWhatsAppInbox(filters: {
     );
   }
 
+  async function retryMessage(id: string): Promise<boolean> {
+    try {
+      const response = await fetch(`/api/whatsapp/messages/${id}/retry`, { method: "POST" });
+      const payload = await readJson(response);
+      if (!response.ok) {
+        throw new Error(errorText(payload, "Could not retry the WhatsApp message."));
+      }
+      if (typeof payload.data !== "object" || payload.data === null) {
+        throw new Error("The WhatsApp server returned an invalid message.");
+      }
+      const saved = payload.data as InboxApiMessage;
+      setSelectedConversation((current) => current
+        ? {
+          ...current,
+          messages: current.messages.map((message) => message.id === id ? toMessage(saved) : message),
+        }
+        : current);
+      void loadConversations({ silent: true });
+      toast.success("Message retried.");
+      return true;
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not retry the WhatsApp message.");
+      return false;
+    }
+  }
+
   async function loadOlderMessages() {
     if (!selectedId || !olderCursor) return;
     olderLoadedRef.current = true;
@@ -829,6 +855,7 @@ export function useWhatsAppInbox(filters: {
     retryMessages,
     sending,
     uploadProgress,
+    retryMessage,
     sendText,
     sendTemplate,
     sendMedia,

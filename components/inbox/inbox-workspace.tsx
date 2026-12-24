@@ -240,6 +240,7 @@ export function InboxWorkspace() {
               messagesLoading={inbox.messagesLoading}
               messagesError={inbox.messagesError}
               onRetryMessages={() => void inbox.retryMessages()}
+              onRetryMessage={inbox.retryMessage}
               updating={inbox.updating}
               canManageAll={inbox.canManageAll}
               currentAgentId={inbox.currentAgentId}

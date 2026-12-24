@@ -118,6 +118,7 @@ type ChatWindowProps = {
   messagesLoading: boolean;
   messagesError: string | null;
   onRetryMessages: () => void;
+  onRetryMessage: (id: string) => Promise<boolean>;
   updating: boolean;
   canManageAll: boolean;
   currentAgentId: string | null;
@@ -143,6 +144,7 @@ export function ChatWindow({
   messagesLoading,
   messagesError,
   onRetryMessages,
+  onRetryMessage,
   updating,
   canManageAll,
   currentAgentId,
@@ -445,7 +447,13 @@ export function ChatWindow({
                   </span>
                 </div>
                 {group.messages.map((message) => (
-                  <MessageBubble key={message.id} message={message} />
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    onRetry={message.direction === "outgoing" && message.status === "failed"
+                      ? () => void onRetryMessage(message.id)
+                      : undefined}
+                  />
                 ))}
               </div>
             ))

@@ -61,9 +61,9 @@ export async function proxy(request: NextRequest) {
     );
 
     if (isSuperAdminRoute) {
-      const role = user.user_metadata?.role;
-      // Allow if role is super_admin or undefined (first user / legacy)
-      if (role !== "super_admin" && role !== undefined && role !== null) {
+      // app_metadata is service-role managed; user_metadata is user-editable.
+      const role = user.app_metadata?.role;
+      if (role !== "super_admin") {
         const dashboardUrl = request.nextUrl.clone();
         dashboardUrl.pathname = "/dashboard";
         dashboardUrl.search = "";

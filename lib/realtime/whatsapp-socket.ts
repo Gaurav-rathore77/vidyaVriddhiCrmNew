@@ -154,7 +154,7 @@ export function configureWhatsAppSocket(
     });
 
     socket.on("refresh_auth", async (payload: unknown) => {
-      const parsed = z.object({ token: z.string().min(20) }).safeParse(payload);
+      const parsed = z.object({ token: z.string().min(1).max(4096) }).safeParse(payload);
       if (!parsed.success) return;
       try {
         const requestedOrganizationId = readCookie(
@@ -166,6 +166,11 @@ export function configureWhatsAppSocket(
           requestedOrganizationId,
         });
         const previous = socket.data.whatsappAuth as WhatsAppSocketAuth;
+        if (nextAuth.userId !== previous.userId) {
+          // Never let an existing socket switch identity and inherit rooms.
+          socket.disconnect(true);
+          return;
+        }
         if (previous.organizationId !== nextAuth.organizationId) {
           for (const room of [...socket.rooms]) {
             if (room.startsWith("org:") || room.startsWith("conversation:")) {

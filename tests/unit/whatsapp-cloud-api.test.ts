@@ -10,11 +10,13 @@ import { WhatsAppApiError } from "@/lib/whatsapp/errors";
 import { getConversationPermissions } from "@/lib/whatsapp/conversation-permissions";
 import { validateOutgoingMedia, WhatsAppMediaError } from "@/lib/whatsapp/media";
 import { parseAutomationConfig } from "@/lib/whatsapp/automation-catalog";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { mapMetaTemplateStatus, templateVariableCount } from "@/lib/whatsapp/template-status";
 import { evaluateOutboundPolicy, nextServiceWindow } from "@/lib/whatsapp/messaging-policy";
 import { WhatsAppService } from "@/lib/whatsapp/service";
 import {
   extractWebhookEvents,
+  shouldAdvanceWhatsAppStatus,
   verifyMetaWebhookSignature,
   verifyWebhookChallenge,
 } from "@/lib/whatsapp/webhook";
@@ -36,6 +38,7 @@ const config: WhatsAppConfig = {
   graphApiBaseUrl: "https://graph.example.test",
   webhookVerifyToken: "verify-token",
   webhookUrl: "https://crm.example.test/api/whatsapp/webhook",
+  embeddedSignupConfigId: "embedded-signup-config",
   credentialEncryptionKey: KEY,
   credentialKeyVersion: 1,
   requestTimeoutMs: 1_000,
@@ -615,6 +618,16 @@ test("automation configuration is validated and merged with defaults", () => {
   );
 });
 
+test("the rate limiter blocks after the configured limit and resets", () => {
+  const key = `test:${Math.random()}`;
+  assert.equal(checkRateLimit({ key, limit: 2, windowMs: 1_000, now: 1_000 }).allowed, true);
+  assert.equal(checkRateLimit({ key, limit: 2, windowMs: 1_000, now: 1_000 }).allowed, true);
+  const blocked = checkRateLimit({ key, limit: 2, windowMs: 1_000, now: 1_000 });
+  assert.equal(blocked.allowed, false);
+  if (!blocked.allowed) assert.equal(blocked.retryAfterSeconds, 1);
+  assert.equal(checkRateLimit({ key, limit: 2, windowMs: 1_000, now: 2_000 }).allowed, true);
+});
+
 test("outbound policy allows free-form messages only inside the 24-hour window", () => {
   const now = new Date("2026-12-24T10:00:00.000Z");
   assert.deepEqual(
@@ -686,6 +699,15 @@ test("service window extends from the latest inbound message and never shrinks",
     lastInboundAt: "2026-12-24T11:00:00.000Z",
     serviceWindowExpiresAt: "2026-12-25T12:00:00.000Z",
   });
+});
+
+test("delivery statuses advance but never downgrade", () => {
+  assert.equal(shouldAdvanceWhatsAppStatus("sent", "delivered"), true);
+  assert.equal(shouldAdvanceWhatsAppStatus("delivered", "read"), true);
+  assert.equal(shouldAdvanceWhatsAppStatus("read", "delivered"), false);
+  assert.equal(shouldAdvanceWhatsAppStatus("delivered", "sent"), false);
+  assert.equal(shouldAdvanceWhatsAppStatus("sent", "failed"), true);
+  assert.equal(shouldAdvanceWhatsAppStatus("failed", "read"), false);
 });
 
 test("webhook challenge requires both subscribe mode and the exact verify token", () => {

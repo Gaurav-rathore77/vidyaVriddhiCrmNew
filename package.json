@@ -9,7 +9,7 @@
     "start": "tsx server.ts --prod",
     "start:next": "next start",
     "lint": "eslint",
-    "test:whatsapp": "tsx --test tests/unit/whatsapp-cloud-api.test.ts tests/integration/whatsapp-socket.test.ts"
+    "test:whatsapp": "tsx --test tests/unit/whatsapp-cloud-api.test.ts tests/unit/whatsapp-embedded-signup.test.ts tests/integration/whatsapp-socket.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

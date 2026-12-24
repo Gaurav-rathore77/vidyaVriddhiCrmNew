@@ -233,7 +233,19 @@ export class WhatsAppService {
       },
     });
 
-    return callback(toAccountContext(stored), client);
+    try {
+      return await callback(toAccountContext(stored), client);
+    } catch (error) {
+      if (
+        error instanceof WhatsAppApiError
+        && (error.metaCode === 190 || error.httpStatus === 401)
+      ) {
+        await store.updateConnectionStatus(input.organizationId, input.accountId, "expired").catch(
+          () => undefined,
+        );
+      }
+      throw error;
+    }
   }
 
   async sendTextMessage(input: SendTextMessageInput): Promise<SendMessageResult> {
@@ -456,6 +468,26 @@ export class WhatsAppService {
         sha256: response.sha256 ?? null,
         fileSize: parseFileSize(response.file_size),
       };
+    });
+  }
+
+  async registerPhoneNumber(input: {
+    organizationId: string;
+    accountId: string;
+    pin: string;
+  }): Promise<void> {
+    if (!/^\d{6}$/.test(input.pin)) {
+      throw new WhatsAppApiError("A 6-digit WhatsApp registration PIN is required.", {
+        code: "INVALID_REGISTRATION_PIN",
+        httpStatus: 400,
+      });
+    }
+    return this.withAccount(input, async (account, client) => {
+      await client.postJson(
+        `${account.phoneNumberId}/register`,
+        { messaging_product: "whatsapp", pin: input.pin },
+        "register_phone_number",
+      );
     });
   }
 

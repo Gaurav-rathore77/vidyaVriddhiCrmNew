@@ -92,15 +92,19 @@ Access tokens are stored only as AES-256-GCM ciphertext in `whatsapp_accounts`; 
 ### 3. Configure the Meta app
 
 1. Create or open a Meta business app and add the WhatsApp product.
-2. Use the Meta test number or an authorized business number, and copy its **Phone number ID** and WABA ID.
-3. In the app dashboard, set the webhook callback URL to `META_WEBHOOK_URL` and the verify token to `META_WEBHOOK_VERIFY_TOKEN`.
-4. Subscribe to the `messages` webhook field.
-5. Copy the app ID and app secret into the server-only variables.
-6. Register the number and complete Meta business verification before production use.
+2. Confirm you are a **Tech Provider** (or Solution Partner) and accept the relevant Meta terms.
+3. In **Facebook Login for Business → Settings → Client OAuth settings**, enable JavaScript SDK login, web OAuth, HTTPS enforcement and strict redirect URIs. Add every Embedded Signup domain, including staging, to **Allowed domains** and **Valid OAuth redirect URIs**.
+4. In **Facebook Login for Business → Configurations**, create a configuration with the **Embedded Signup** (v4) login variation and the Cloud API product. Copy its configuration ID into `META_ES_CONFIG_ID`.
+5. Request **advanced access** for `whatsapp_business_management` and `whatsapp_business_messaging` through App Review. Embedded Signup cannot onboard customers in live mode without the required advanced access.
+6. Set the webhook callback URL to `META_WEBHOOK_URL` and the verify token to `META_WEBHOOK_VERIFY_TOKEN`. Subscribe to the `messages` and `account_update` webhook fields.
+7. Copy the app ID and app secret into the server-only variables. Never put the app secret in browser code.
+8. Complete business verification and ensure each onboarded customer adds a payment method before production messaging.
 
 ### 4. Connect a tenant account
 
-Create a `whatsapp_accounts` row for the organization with its WABA ID, phone number ID, display number, and verified name. Store its access token through a trusted server-side onboarding flow that calls `encryptAccessToken()`; never accept a token from a browser form without authentication and HTTPS.
+Workspace owners/admins use **Settings → WhatsApp connection → Connect WhatsApp**. The browser runs Meta Embedded Signup v4, then `POST /api/whatsapp/onboarding/complete` exchanges the code server-side, verifies the WABA and phone number through Meta, subscribes the app to webhooks, and stores the encrypted business token. The frontend-supplied WABA/phone IDs are only hints and are never trusted without a successful Meta API verification.
+
+If a number is not yet registered for Cloud API, the connection is saved as pending and an admin completes registration with a 6-digit WhatsApp two-step verification PIN. The CRM sends that PIN to Meta and does not store it. Use `META_ES_CONFIG_ID` only after the Tech Provider, App Review and domain requirements above are satisfied.
 
 ### 5. Operational notes
 
@@ -111,6 +115,15 @@ Create a `whatsapp_accounts` row for the organization with its WABA ID, phone nu
 - The webhook persists a normalized event, acknowledges Meta quickly, and processes it with Next.js `after()`. Failed or stale events can be retried by a workspace owner/admin through `POST /api/webhooks/whatsapp/recover`.
 - See `docs/whatsapp-webhook-testing.md` for signed test payloads and verification steps. Use the Meta test number or a staging tenant; never inject simulated messages into production.
 - Realtime inbox updates use Socket.IO through the custom `server.ts`. See `docs/whatsapp-realtime.md` for authentication, rooms, deployment requirements, and isolation tests.
+
+### Backup and recovery
+
+- Enable Supabase daily backups and point-in-time recovery for the production project, and test a restore into a separate project regularly.
+- Back up the `student-documents` and `whatsapp-media` Storage buckets separately; database backups do not include Storage objects.
+- Keep `WHATSAPP_CREDENTIAL_ENCRYPTION_KEY` in a durable secret manager. Losing it makes stored WhatsApp tokens unrecoverable and requires reconnecting each number through Embedded Signup.
+- Preserve `whatsapp_webhook_events`, `whatsapp_messages`, `whatsapp_conversation_audit` and `whatsapp_automation_logs` according to the workspace retention policy.
+- Document a recovery runbook for: restoring the database, restoring Storage, rotating the encryption key, reconnecting WABAs and replaying failed webhook events.
+- A restore should be verified with tenant-isolation queries before the CRM is reopened.
 
 The current implementation has not been exercised against a live Meta test number in this environment because no Meta credentials or phone-number ID are configured. Unit tests use a mocked Graph API.
 
