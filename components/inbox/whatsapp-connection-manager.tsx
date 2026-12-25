@@ -38,6 +38,11 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value ? value : undefined;
 }
 
+/** Embedded Signup v4 sends waba_id; v5 sends messaging_account_ids[0]. */
+function firstStringValue(value: unknown): string | undefined {
+  return Array.isArray(value) ? value.map(stringValue).find(Boolean) : undefined;
+}
+
 function isFacebookOrigin(origin: string): boolean {
   try {
     const hostname = new URL(origin).hostname;
@@ -205,7 +210,6 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
-      if (!flowActiveRef.current || !isFacebookOrigin(event.origin)) return;
       let data: unknown = event.data;
       if (typeof data === "string") {
         try {
@@ -218,12 +222,28 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
       const eventName = typeof data.event === "string" ? data.event : "";
       const payload = isRecord(data.data) ? data.data : {};
 
+      if (!flowActiveRef.current || !isFacebookOrigin(event.origin)) {
+        console.warn("[whatsapp-embedded-signup] ignored message", {
+          origin: event.origin,
+          event: eventName,
+          active: flowActiveRef.current,
+        });
+        return;
+      }
+
       if (eventName === "FINISH" || eventName === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
         clearAssetsWaitTimer();
         assetsRef.current = {
-          wabaId: stringValue(payload.waba_id),
+          wabaId: stringValue(payload.waba_id) ?? firstStringValue(payload.messaging_account_ids),
           phoneNumberId: stringValue(payload.phone_number_id),
         };
+        if (!assetsRef.current.wabaId || !assetsRef.current.phoneNumberId) {
+          console.warn("[whatsapp-embedded-signup] missing account IDs", {
+            origin: event.origin,
+            event: eventName,
+            payloadKeys: Object.keys(payload),
+          });
+        }
         void maybeComplete();
         return;
       }
@@ -288,7 +308,7 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
             flowActiveRef.current = false;
             setConnecting(false);
             const message = "Meta authorized the business but did not return the WhatsApp account ID. "
-              + `Add https://${window.location.host} to Meta App → Facebook Login for Business → Allowed domains and Valid OAuth redirect URIs, then try again.`;
+              + `Verify https://${window.location.host} in Meta App → Facebook Login for Business, check the Embedded Signup launch config version, and see the browser console for the ignored message details.`;
             setStatusMessage(message);
             toast.error(message);
             void prepareSignup();
