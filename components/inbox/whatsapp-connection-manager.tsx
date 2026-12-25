@@ -74,6 +74,14 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
   const fbRef = useRef<FacebookSdk | null>(null);
   const flowActiveRef = useRef(false);
   const submittingRef = useRef(false);
+  const assetsWaitTimerRef = useRef<number | null>(null);
+
+  const clearAssetsWaitTimer = useCallback(() => {
+    if (assetsWaitTimerRef.current) {
+      clearTimeout(assetsWaitTimerRef.current);
+      assetsWaitTimerRef.current = null;
+    }
+  }, []);
 
   const loadAccounts = useCallback(async () => {
     try {
@@ -148,6 +156,7 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
       return;
     }
     submittingRef.current = true;
+    clearAssetsWaitTimer();
     setStatusMessage("Connecting your WhatsApp number securely…");
     try {
       const response = await fetch("/api/whatsapp/onboarding/complete", {
@@ -192,7 +201,7 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
     } finally {
       submittingRef.current = false;
     }
-  }, [loadAccounts, prepareSignup]);
+  }, [clearAssetsWaitTimer, loadAccounts, prepareSignup]);
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
@@ -210,6 +219,7 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
       const payload = isRecord(data.data) ? data.data : {};
 
       if (eventName === "FINISH" || eventName === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
+        clearAssetsWaitTimer();
         assetsRef.current = {
           wabaId: stringValue(payload.waba_id),
           phoneNumberId: stringValue(payload.phone_number_id),
@@ -218,12 +228,14 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
         return;
       }
       if (eventName === "CANCEL") {
+        clearAssetsWaitTimer();
         flowActiveRef.current = false;
         setConnecting(false);
         setStatusMessage("Embedded Signup was cancelled before completion.");
         return;
       }
       if (eventName === "ERROR") {
+        clearAssetsWaitTimer();
         flowActiveRef.current = false;
         setConnecting(false);
         const errorCode = typeof payload.error_code === "number" ? ` (code ${payload.error_code})` : "";
@@ -232,7 +244,7 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
     }
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [maybeComplete]);
+  }, [clearAssetsWaitTimer, maybeComplete]);
 
   function connect() {
     if (!canManage || connecting) return;
@@ -243,12 +255,22 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
       return;
     }
 
+    clearAssetsWaitTimer();
     setConnecting(true);
     setError(null);
     setStatusMessage("Opening Meta Embedded Signup…");
     codeRef.current = null;
     assetsRef.current = null;
     flowActiveRef.current = true;
+
+    const overallTimeout = window.setTimeout(() => {
+      if (!flowActiveRef.current || submittingRef.current) return;
+      clearAssetsWaitTimer();
+      flowActiveRef.current = false;
+      setConnecting(false);
+      setStatusMessage("Embedded Signup did not complete. Reopen it and click Finish on the final Meta screen.");
+    }, 120_000);
+    assetsWaitTimerRef.current = overallTimeout;
 
     try {
       // Must stay inside the click gesture or browsers block the Meta popup.
@@ -257,7 +279,23 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
           codeRef.current = loginResponse.authResponse.code;
           setStatusMessage("Meta authorized the business. Confirming account…");
           void maybeComplete();
+          // Meta must also post WA_EMBEDDED_SIGNUP with waba_id and phone_number_id.
+          // If that message never arrives, fail clearly instead of spinning forever.
+          clearAssetsWaitTimer();
+          assetsWaitTimerRef.current = window.setTimeout(() => {
+            if (!flowActiveRef.current || submittingRef.current || assetsRef.current) return;
+            clearTimeout(overallTimeout);
+            flowActiveRef.current = false;
+            setConnecting(false);
+            const message = "Meta authorized the business but did not return the WhatsApp account ID. "
+              + `Add https://${window.location.host} to Meta App → Facebook Login for Business → Allowed domains and Valid OAuth redirect URIs, then try again.`;
+            setStatusMessage(message);
+            toast.error(message);
+            void prepareSignup();
+          }, 25_000);
         } else {
+          clearAssetsWaitTimer();
+          clearTimeout(overallTimeout);
           flowActiveRef.current = false;
           setConnecting(false);
           setStatusMessage("Embedded Signup was cancelled.");
@@ -268,13 +306,6 @@ export function WhatsAppConnectionManager({ canManage }: { canManage: boolean })
         override_default_response_type: true,
         extras: { setup: {} },
       });
-
-      window.setTimeout(() => {
-        if (!flowActiveRef.current || submittingRef.current) return;
-        flowActiveRef.current = false;
-        setConnecting(false);
-        setStatusMessage("Embedded Signup did not complete. Reopen it and click Finish on the final Meta screen.");
-      }, 120_000);
     } catch (cause) {
       flowActiveRef.current = false;
       setConnecting(false);
