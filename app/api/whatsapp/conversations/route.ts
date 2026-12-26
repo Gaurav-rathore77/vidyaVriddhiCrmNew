@@ -66,6 +66,15 @@ export async function GET(request: Request) {
     query = query.eq("assigned_user_id", assignedUserId);
   }
 
+  const accountId = url.searchParams.get("accountId");
+  if (accountId && z.string().uuid().safeParse(accountId).success) {
+    query = query.eq("whatsapp_account_id", accountId);
+  }
+  const tag = (url.searchParams.get("tag") ?? "").trim().slice(0, 40);
+  if (tag) {
+    query = query.contains("tags", [tag]);
+  }
+
   if (search) {
     const safe = search.replace(/[%_,().*]/g, " ").replace(/\s+/g, " ").trim();
     if (safe) {

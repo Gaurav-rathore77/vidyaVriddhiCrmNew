@@ -38,6 +38,7 @@ export type ConversationRow = {
   last_message_direction: "inbound" | "outbound" | null;
   unread_count: number;
   service_window_expires_at: string | null;
+  tags: string[] | null;
   created_at: string;
   updated_at: string;
   whatsapp_contacts: ContactEmbed | ContactEmbed[] | null;
@@ -101,6 +102,7 @@ export const CONVERSATION_SELECT = `
   last_message_direction,
   unread_count,
   service_window_expires_at,
+  tags,
   created_at,
   updated_at,
   whatsapp_contacts!inner (
@@ -158,6 +160,7 @@ export function mapConversation(row: ConversationRow) {
     lastMessageDirection: row.last_message_direction,
     unreadCount: row.unread_count,
     serviceWindowExpiresAt: row.service_window_expires_at,
+    tags: row.tags ?? [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

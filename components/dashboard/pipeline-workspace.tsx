@@ -46,6 +46,7 @@ async function fetchPipelineColumns(): Promise<PipelineColumn[]> {
 export function PipelineWorkspace() {
   const [state, setState] = useState<PipelineState>({ columns: [], loading: true, error: null });
   const [updatingLead, setUpdatingLead] = useState<string | null>(null);
+  const [dragLeadId, setDragLeadId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState((current) => ({ ...current, loading: true, error: null }));
@@ -122,13 +123,13 @@ export function PipelineWorkspace() {
                   <CardTitle className="truncate text-sm">{column.stage}</CardTitle>
                   <Badge variant="secondary" className="tabular-nums">{column.total.toLocaleString()}</Badge>
                 </div>
-                <p className="text-[10px] text-muted-foreground">Latest 8 of this stage</p>
+                <p className="text-[10px] text-muted-foreground">Drag card or use move menu</p>
               </CardHeader>
-              <CardContent className="space-y-3 p-3">
+              <CardContent className="space-y-3 p-3 min-h-[120px]" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData("leadId"); const from = e.dataTransfer.getData("fromStage"); if (!id || from === column.stage) return; const lead = state.columns.flatMap(c => c.leads).find(l => l.id === id); if (lead) void moveLead(lead, column.stage); setDragLeadId(null); }}>
                 {state.loading && !column.leads.length ? (
                   <div className="py-8 text-center text-xs text-muted-foreground"><LoaderCircle className="mr-2 inline h-4 w-4 animate-spin" />Loading</div>
                 ) : column.leads.length ? column.leads.map((lead) => (
-                  <article key={lead.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_3px_12px_-10px_rgba(15,23,42,0.45)]">
+                  <article key={lead.id} draggable onDragStart={(e) => { setDragLeadId(String(lead.id)); e.dataTransfer.setData("leadId", String(lead.id)); e.dataTransfer.setData("fromStage", column.stage); }} onDragEnd={() => setDragLeadId(null)} className={`rounded-xl border border-slate-200 bg-white p-3 shadow-[0_3px_12px_-10px_rgba(15,23,42,0.45)] ${dragLeadId===lead.id?"opacity-50":""}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-slate-800">{String(lead.full_name ?? "Unnamed lead")}</p>

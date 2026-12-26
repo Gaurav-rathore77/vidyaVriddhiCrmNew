@@ -113,6 +113,7 @@ type ChatWindowProps = {
   sending: boolean;
   templates: InboxTemplate[];
   templatesLoading: boolean;
+  quickReplies?: Array<{ id: string; title: string; body: string }>;
   hasOlderMessages: boolean;
   onLoadOlder: () => void;
   messagesLoading: boolean;
@@ -139,6 +140,7 @@ export function ChatWindow({
   sending,
   templates,
   templatesLoading,
+  quickReplies = [],
   hasOlderMessages,
   onLoadOlder,
   messagesLoading,
@@ -540,6 +542,21 @@ export function ChatWindow({
 
             <div className="flex items-center justify-between gap-2 px-2 pb-1.5">
               <div className="flex items-center gap-0.5">
+                {quickReplies.length > 0 && (
+                  <select
+                    className="h-8 max-w-[140px] rounded-md border border-slate-200 bg-white px-2 text-[10px] text-slate-600"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const qr = quickReplies.find((q) => q.id === e.target.value);
+                      if (qr) setDraft((cur) => (cur ? `${cur}\n${qr.body}` : qr.body));
+                      e.currentTarget.value = "";
+                    }}
+                    aria-label="Quick replies"
+                  >
+                    <option value="">Quick reply…</option>
+                    {quickReplies.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+                  </select>
+                )}
                 <Button
                   type="button"
                   variant="ghost"

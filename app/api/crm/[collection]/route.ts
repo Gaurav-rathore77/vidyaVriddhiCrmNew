@@ -17,6 +17,12 @@ const schemas = {
     preferred_destination: z.string().max(160).optional(),
     budget: z.coerce.number().nonnegative().optional(),
     next_follow_up_date: z.string().date().optional().or(z.literal("")),
+    lost_reason: z.string().max(500).optional().or(z.literal("")),
+    won_reason: z.string().max(500).optional().or(z.literal("")),
+    course_interest: z.string().max(160).optional().or(z.literal("")),
+    country_preference: z.string().max(120).optional().or(z.literal("")),
+    captured_via: z.string().max(60).optional().or(z.literal("")),
+    external_ref: z.string().max(120).optional().or(z.literal("")),
   }).strict(),
   students: z.object({
     full_name: z.string().trim().min(1).max(160),
@@ -331,6 +337,22 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     return Response.json({ error: "Could not update the CRM record." }, { status: 500 });
   }
   if (!data) return Response.json({ error: "Record not found." }, { status: 404 });
+
+  // Stage history for leads (additive, best-effort)
+  if (collection === "leads") {
+    const prev = existingRecord as Record<string, unknown>;
+    const next = data as Record<string, unknown>;
+    if (typeof next.status === "string" && next.status !== prev.status) {
+      await auth.supabase.from("lead_stage_history").insert({
+        organization_id: auth.organization.organizationId,
+        lead_id: String(next.id),
+        from_status: typeof prev.status === "string" ? prev.status : null,
+        to_status: next.status,
+        reason: typeof next.lost_reason === "string" && next.lost_reason ? next.lost_reason : (typeof next.won_reason === "string" && next.won_reason ? next.won_reason : null),
+        changed_by: auth.user.id,
+      });
+    }
+  }
 
   const automation = await runRecordAutomation({
     supabase: auth.supabase,

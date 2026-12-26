@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Info, Plus, RefreshCw, Settings2 } from "lucide-react";
+import { AlertCircle, BarChart3, Info, Plus, RefreshCw, Settings2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,17 +25,58 @@ export function InboxWorkspace() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<InboxStatusFilter>("all");
   const [assignedFilter, setAssignedFilter] = useState("all");
+  const [accountFilter, setAccountFilter] = useState("all");
   const [mobilePane, setMobilePane] = useState<"list" | "chat">("list");
   const [contactOpen, setContactOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsTab, setToolsTab] = useState<"analytics" | "quick-replies" | "media" | "campaigns">("analytics");
+  const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null);
+  const [quickReplies, setQuickReplies] = useState<Record<string, unknown>[]>([]);
+  const [mediaItems, setMediaItems] = useState<Record<string, unknown>[]>([]);
+  const [campaigns, setCampaigns] = useState<Record<string, unknown>[]>([]);
+  const [qrTitle, setQrTitle] = useState("");
+  const [qrBody, setQrBody] = useState("");
 
   const inbox = useWhatsAppInbox({
     view,
     status: statusFilter,
     search,
     assignedUserId: assignedFilter,
+    accountId: accountFilter,
   });
   const connected = inbox.accounts.length > 0;
   const selected = inbox.selectedConversation;
+
+  useEffect(() => {
+    void fetch("/api/whatsapp/quick-replies", { cache: "no-store" }).then(r => r.json()).then(d => setQuickReplies(Array.isArray(d.data) ? d.data : [])).catch(() => null);
+  }, []);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    if (toolsTab === "analytics") {
+      void fetch("/api/whatsapp/analytics", { cache: "no-store" }).then(r => r.json()).then(d => setAnalytics(d.data ?? null)).catch(() => null);
+    } else if (toolsTab === "quick-replies") {
+      void fetch("/api/whatsapp/quick-replies", { cache: "no-store" }).then(r => r.json()).then(d => setQuickReplies(Array.isArray(d.data) ? d.data : [])).catch(() => null);
+    } else if (toolsTab === "media") {
+      const q = selected ? `?conversationId=${encodeURIComponent(selected.id)}` : "";
+      void fetch(`/api/whatsapp/media${q}`, { cache: "no-store" }).then(r => r.json()).then(d => setMediaItems(Array.isArray(d.data) ? d.data : [])).catch(() => null);
+    } else if (toolsTab === "campaigns") {
+      void fetch("/api/whatsapp/campaigns", { cache: "no-store" }).then(r => r.json()).then(d => setCampaigns(Array.isArray(d.data) ? d.data : [])).catch(() => null);
+    }
+  }, [toolsOpen, toolsTab, selected]);
+
+  async function saveQuickReply() {
+    if (!qrTitle.trim() || !qrBody.trim()) return;
+    const res = await fetch("/api/whatsapp/quick-replies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: qrTitle, body: qrBody }) });
+    if (res.ok) { setQrTitle(""); setQrBody(""); const d = await fetch("/api/whatsapp/quick-replies", { cache: "no-store" }).then(r=>r.json()); setQuickReplies(Array.isArray(d.data)?d.data:[]); }
+  }
+  async function sendCampaignBatch(id: string) {
+    const res = await fetch(`/api/whatsapp/campaigns/${id}/send`, { method: "POST" });
+    const d = await res.json().catch(() => ({})) as Record<string, unknown>;
+    if (!res.ok) { window.alert(typeof d.error === "string" ? d.error : "Campaign send failed"); return; }
+    const list = await fetch("/api/whatsapp/campaigns", { cache: "no-store" }).then(r=>r.json()) as Record<string, unknown>;
+    setCampaigns(Array.isArray(list.data) ? list.data as Record<string, unknown>[] : []);
+  }
 
   function changeView(nextView: InboxView) {
     setView(nextView);
@@ -65,6 +106,14 @@ export function InboxWorkspace() {
 
   async function addSelectedNote(note: string): Promise<boolean> {
     return selected ? inbox.addNote(selected.id, note) : false;
+  }
+
+  async function saveSelectedTags(tags: string[]): Promise<boolean> {
+    if (!selected) return false;
+    const res = await fetch(`/api/whatsapp/conversations/${selected.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tags }) });
+    if (!res.ok) return false;
+    await inbox.refresh();
+    return true;
   }
 
   return (
@@ -110,6 +159,15 @@ export function InboxWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {inbox.accounts.length > 1 && (
+            <select className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[11px]" value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)}>
+              <option value="all">All numbers</option>
+              {inbox.accounts.map((a) => <option key={a.id} value={a.id}>{a.verifiedName || a.displayPhoneNumber}</option>)}
+            </select>
+          )}
+          <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white text-[11px]" onClick={() => setToolsOpen(true)}>
+            <BarChart3 className="mr-1.5 h-3.5 w-3.5" />Tools
+          </Button>
           <Button
             variant="outline"
             size="icon-sm"
@@ -235,6 +293,7 @@ export function InboxWorkspace() {
               sending={inbox.sending}
               templates={inbox.templates}
               templatesLoading={inbox.templatesLoading}
+              quickReplies={quickReplies.map((q) => ({ id: String(q.id), title: String(q.title), body: String(q.body) }))}
               hasOlderMessages={inbox.hasOlderMessages}
               onLoadOlder={() => void inbox.loadOlderMessages()}
               messagesLoading={inbox.messagesLoading}
@@ -254,6 +313,7 @@ export function InboxWorkspace() {
               employees={inbox.employees}
               onAssign={assignSelected}
               onAddNote={addSelectedNote}
+              onSaveTags={saveSelectedTags}
               noteSaving={inbox.noteSaving}
               canManageAll={inbox.canManageAll}
               currentAgentId={inbox.currentAgentId}
@@ -261,6 +321,68 @@ export function InboxWorkspace() {
           </aside>
         </div>
       </div>
+
+      <Sheet open={toolsOpen} onOpenChange={setToolsOpen}>
+        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-xl">
+          <SheetHeader className="border-b border-slate-200 pr-12">
+            <SheetTitle className="text-sm">WhatsApp tools</SheetTitle>
+            <SheetDescription className="text-[11px]">Analytics, quick replies, and media gallery.</SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex gap-2 flex-wrap">
+              {(["analytics","quick-replies","media","campaigns"] as const).map(t => (
+                <Button key={t} size="sm" variant={toolsTab===t?"default":"outline"} onClick={()=>setToolsTab(t)}>{t==="quick-replies"?"Quick replies":t[0].toUpperCase()+t.slice(1)}</Button>
+              ))}
+            </div>
+            {toolsTab === "analytics" && (
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  ["Sent", analytics?.sent], ["Delivered", analytics?.delivered], ["Read", analytics?.read], ["Failed", analytics?.failed],
+                  ["Inbound", analytics?.inbound], ["Conversations", analytics?.totalConversations], ["Open", analytics?.openConversations], ["Unread convos", analytics?.unreadConversations],
+                ].map(([label,val]) => (
+                  <div key={String(label)} className="rounded-lg border p-3"><p className="text-[11px] text-slate-500">{String(label)}</p><p className="text-xl font-semibold">{typeof val === "number" ? val : "—"}</p></div>
+                ))}
+              </div>
+            )}
+            {toolsTab === "quick-replies" && (
+              <div className="space-y-3">
+                <div className="rounded-lg border p-3 space-y-2">
+                  <p className="text-xs font-medium">Add quick reply</p>
+                  <input className="w-full rounded-md border px-3 py-2 text-sm" placeholder="Title" value={qrTitle} onChange={(e)=>setQrTitle(e.target.value)} />
+                  <textarea className="w-full rounded-md border px-3 py-2 text-sm min-h-[80px]" placeholder="Message body" value={qrBody} onChange={(e)=>setQrBody(e.target.value)} />
+                  <Button size="sm" onClick={()=>void saveQuickReply()}>Save reply</Button>
+                </div>
+                {quickReplies.length===0 ? <p className="text-sm text-slate-500">No quick replies yet.</p> : quickReplies.map((q)=> (
+                  <div key={String(q.id)} className="rounded-lg border p-3"><p className="text-sm font-medium">{String(q.title)}</p><p className="mt-1 text-xs text-slate-600 whitespace-pre-wrap">{String(q.body)}</p></div>
+                ))}
+              </div>
+            )}
+            {toolsTab === "media" && (
+              <div className="space-y-2">
+                <p className="text-xs text-slate-500">{selected ? `Media for selected conversation` : "Recent media across inbox"}</p>
+                {mediaItems.length===0 ? <p className="text-sm text-slate-500">No media found.</p> : mediaItems.map((m)=>(
+                  <a key={String(m.id)} href={String(m.signedUrl || "#")} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-lg border p-3 text-sm hover:bg-slate-50">
+                    <span className="truncate">{String(m.media_filename || m.message_type)}</span>
+                    <span className="text-xs text-slate-500">{String(m.message_type)}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+            {toolsTab === "campaigns" && (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-500">Campaigns use approved templates and respect opt-outs. Create via API/UI extension; send processes controlled batches.</p>
+                {campaigns.length===0 ? <p className="text-sm text-slate-500">No campaigns yet.</p> : campaigns.map((c)=>(
+                  <div key={String(c.id)} className="rounded-lg border p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2"><p className="text-sm font-medium">{String(c.name)}</p><Badge variant="outline">{String(c.status)}</Badge></div>
+                    <p className="text-xs text-slate-500">Template: {String(c.template_name)} · Total: {String(c.total_count ?? 0)} · Sent: {String(c.sent_count ?? 0)} · Failed: {String(c.failed_count ?? 0)}</p>
+                    {c.status !== "completed" && c.status !== "cancelled" && <Button size="sm" variant="outline" onClick={()=>void sendCampaignBatch(String(c.id))}>Send next batch</Button>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={contactOpen} onOpenChange={setContactOpen}>
         <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
@@ -277,6 +399,7 @@ export function InboxWorkspace() {
               employees={inbox.employees}
               onAssign={assignSelected}
               onAddNote={addSelectedNote}
+              onSaveTags={saveSelectedTags}
               noteSaving={inbox.noteSaving}
               canManageAll={inbox.canManageAll}
               currentAgentId={inbox.currentAgentId}

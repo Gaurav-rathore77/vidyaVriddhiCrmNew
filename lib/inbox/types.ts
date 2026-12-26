@@ -216,6 +216,7 @@ export type InboxApiConversation = {
   lastMessageDirection: "inbound" | "outbound" | null;
   unreadCount: number;
   serviceWindowExpiresAt: string | null;
+  tags?: string[];
   createdAt: string;
   updatedAt: string;
 };

@@ -19,6 +19,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -36,6 +37,7 @@ type ContactPanelProps = {
   employees: InboxEmployee[];
   onAssign: (employeeId: string | null) => void;
   onAddNote: (note: string) => Promise<boolean>;
+  onSaveTags?: (tags: string[]) => Promise<boolean>;
   noteSaving?: boolean;
   canManageAll: boolean;
   currentAgentId: string | null;
@@ -46,11 +48,13 @@ export function ContactPanel({
   employees,
   onAssign,
   onAddNote,
+  onSaveTags,
   noteSaving = false,
   canManageAll,
   currentAgentId,
 }: ContactPanelProps) {
   const [noteDraft, setNoteDraft] = useState("");
+  const [tagDraft, setTagDraft] = useState("");
 
   if (!conversation) {
     return (
@@ -102,6 +106,19 @@ export function ContactPanel({
             </Badge>
           ))}
         </div>
+        {onSaveTags && (
+          <div className="mt-3 space-y-2">
+            <div className="flex flex-wrap gap-1">
+              {["Hot lead", "Admission", "Fees", "Support"].map((t) => (
+                <button key={t} type="button" className="rounded-full border border-slate-200 px-2 py-0.5 text-[9px] text-slate-600 hover:bg-slate-50" onClick={() => void onSaveTags(Array.from(new Set([...(conversation.tags || []), t])))}>{t}</button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input value={tagDraft} onChange={(e) => setTagDraft(e.target.value)} placeholder="Add tag" className="h-8 text-[11px]" />
+              <Button size="sm" variant="outline" className="h-8" onClick={() => { const t = tagDraft.trim(); if (!t) return; void onSaveTags(Array.from(new Set([...(conversation.tags || []), t]))).then((ok)=>{ if(ok) setTagDraft(""); }); }}>Add</Button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3.5">

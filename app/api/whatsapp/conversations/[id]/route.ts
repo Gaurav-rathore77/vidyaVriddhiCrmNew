@@ -17,8 +17,9 @@ const updateSchema = z.object({
   assignedUserId: z.string().uuid().nullable().optional(),
   status: z.enum(["open", "pending", "closed"]).optional(),
   markRead: z.boolean().optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).max(20).optional(),
 }).strict().refine(
-  (value) => value.assignedUserId !== undefined || value.status !== undefined || value.markRead === true,
+  (value) => value.assignedUserId !== undefined || value.status !== undefined || value.markRead === true || value.tags !== undefined,
   { message: "At least one conversation update is required." },
 );
 
@@ -92,6 +93,10 @@ export async function PATCH(
     );
   }
 
+  if (body.tags !== undefined && !permissions.canChangeStatus && !permissions.canAssignSelf && !permissions.canAssignOthers) {
+    return Response.json({ error: "You are not allowed to update this conversation." }, { status: 403 });
+  }
+
   if (body.assignedUserId) {
     const admin = createWhatsAppAdminClient();
     const { data: member, error: memberError } = await admin
@@ -110,12 +115,16 @@ export async function PATCH(
   }
 
   const update: Record<string, unknown> = {};
-  if (body.assignedUserId !== undefined) update.assigned_user_id = body.assignedUserId;
+  if (body.assignedUserId !== undefined) {
+    update.assigned_user_id = body.assignedUserId;
+    update.assigned_at = body.assignedUserId ? new Date().toISOString() : null;
+  }
   if (body.status !== undefined) {
     update.status = body.status;
     update.closed_at = body.status === "closed" ? new Date().toISOString() : null;
   }
   if (body.markRead) update.unread_count = 0;
+  if (body.tags !== undefined) update.tags = Array.from(new Set(body.tags.map((t) => t.trim()).filter(Boolean))).slice(0, 20);
 
   const { data, error } = await auth.supabase
     .from("whatsapp_conversations")

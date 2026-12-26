@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { AttendanceWorkspace } from "@/components/dashboard/attendance-workspace";
+import { FollowUpsWorkspace } from "@/components/dashboard/follow-ups-workspace";
 import { MeetingsWorkspace } from "@/components/dashboard/meetings-workspace";
 import { ModuleWorkspace } from "@/components/dashboard/module-workspace";
 import { PipelineWorkspace } from "@/components/dashboard/pipeline-workspace";
@@ -21,6 +22,7 @@ export default async function WorkspacePage({
   if (section === "reports") return <ReportsWorkspace />;
   if (section === "settings") return <SettingsWorkspace />;
   if (section === "pipeline") return <PipelineWorkspace />;
+  if (section === "follow-ups") return <FollowUpsWorkspace />;
   if (section === "attendance") return <AttendanceWorkspace />;
   if (section === "tasks") return <TasksWorkspace />;
   if (section === "meetings") return <MeetingsWorkspace />;

@@ -238,7 +238,7 @@ function toConversation(row: InboxApiConversation): InboxConversation {
     notes: [],
     history: [],
     audit: [],
-    tags: [],
+    tags: row.tags ?? [],
   };
 }
 
@@ -270,6 +270,8 @@ export function useWhatsAppInbox(filters: {
   status: InboxStatusFilter;
   search: string;
   assignedUserId: string;
+  accountId?: string;
+  tag?: string;
 }) {
   const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [conversations, setConversations] = useState<InboxConversation[]>([]);
@@ -313,6 +315,8 @@ export function useWhatsAppInbox(filters: {
       if (filters.assignedUserId && filters.assignedUserId !== "all") {
         params.set("assignedUserId", filters.assignedUserId);
       }
+      if (filters.accountId && filters.accountId !== "all") params.set("accountId", filters.accountId);
+      if (filters.tag && filters.tag.trim()) params.set("tag", filters.tag.trim());
       const response = await fetch(`/api/whatsapp/conversations?${params}`, { cache: "no-store" });
       const payload = await readJson(response);
       if (!response.ok) {
@@ -348,7 +352,7 @@ export function useWhatsAppInbox(filters: {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [debouncedSearch, filters.assignedUserId, filters.status, filters.view]);
+  }, [debouncedSearch, filters.assignedUserId, filters.status, filters.view, filters.accountId, filters.tag]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadConversations());
