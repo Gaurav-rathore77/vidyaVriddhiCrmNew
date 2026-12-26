@@ -1,8 +1,12 @@
 import { notFound } from "next/navigation";
+import { AttendanceWorkspace } from "@/components/dashboard/attendance-workspace";
+import { MeetingsWorkspace } from "@/components/dashboard/meetings-workspace";
 import { ModuleWorkspace } from "@/components/dashboard/module-workspace";
 import { PipelineWorkspace } from "@/components/dashboard/pipeline-workspace";
+import { ProductivityWorkspace } from "@/components/dashboard/productivity-workspace";
 import { ReportsWorkspace } from "@/components/dashboard/reports-workspace";
 import { SettingsWorkspace } from "@/components/dashboard/settings-workspace";
+import { TasksWorkspace } from "@/components/dashboard/tasks-workspace";
 import { isCrmCollection } from "@/lib/crm/config";
 
 export default async function WorkspacePage({
@@ -17,6 +21,10 @@ export default async function WorkspacePage({
   if (section === "reports") return <ReportsWorkspace />;
   if (section === "settings") return <SettingsWorkspace />;
   if (section === "pipeline") return <PipelineWorkspace />;
+  if (section === "attendance") return <AttendanceWorkspace />;
+  if (section === "tasks") return <TasksWorkspace />;
+  if (section === "meetings") return <MeetingsWorkspace />;
+  if (section === "productivity") return <ProductivityWorkspace />;
   if (!isCrmCollection(section)) notFound();
 
   const initialFacets = Object.fromEntries(

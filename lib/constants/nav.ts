@@ -11,6 +11,10 @@ import {
   TrendingUp,
   Workflow,
   Settings,
+  CalendarClock,
+  CheckSquare2,
+  Video,
+  Activity,
   type LucideIcon,
 } from "lucide-react";
 import type { ModuleKey } from "@/lib/auth/roles";
@@ -40,6 +44,15 @@ export const navGroups: NavGroup[] = [
       { title: "Applications", href: "/applications", icon: FileText, moduleKey: "applications" },
       { title: "Documents", href: "/documents", icon: FileStack, moduleKey: "documents" },
       { title: "Payments", href: "/payments", icon: CreditCard, moduleKey: "payments" },
+    ],
+  },
+  {
+    label: "Team",
+    items: [
+      { title: "Attendance", href: "/attendance", icon: CalendarClock, moduleKey: "attendance" },
+      { title: "Tasks", href: "/tasks", icon: CheckSquare2, moduleKey: "tasks" },
+      { title: "Meetings", href: "/meetings", icon: Video, moduleKey: "meetings" },
+      { title: "Productivity", href: "/productivity", icon: Activity, moduleKey: "productivity" },
     ],
   },
   {

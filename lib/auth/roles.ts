@@ -22,6 +22,10 @@ export const ALL_MODULES = [
   "payments",
   "activities",
   "reports",
+  "attendance",
+  "tasks",
+  "meetings",
+  "productivity",
   "settings",
 ] as const;
 
@@ -108,6 +112,30 @@ export const MODULE_CATALOG: Record<ModuleKey, ModuleInfo> = {
     description: "Conversion metrics, counselor output & intake insights",
     category: "Insights",
   },
+  attendance: {
+    key: "attendance",
+    label: "Attendance",
+    description: "Staff check-in/out, leave requests, shifts and attendance reports",
+    category: "Team",
+  },
+  tasks: {
+    key: "tasks",
+    label: "Tasks",
+    description: "Task board, assignments, reminders and team to-dos",
+    category: "Team",
+  },
+  meetings: {
+    key: "meetings",
+    label: "Meetings",
+    description: "Appointments, counselor calendar, meeting notes and booking",
+    category: "Team",
+  },
+  productivity: {
+    key: "productivity",
+    label: "Productivity",
+    description: "Work logs, targets, approvals, comments and team performance",
+    category: "Team",
+  },
   settings: {
     key: "settings",
     label: "Settings",
@@ -125,6 +153,7 @@ export const MODULE_GROUPS: { label: string; modules: ModuleKey[] }[] = [
   { label: "Workspace", modules: ["dashboard"] },
   { label: "Student CRM", modules: ["leads", "inbox", "pipeline", "students", "follow-ups"] },
   { label: "Admissions", modules: ["colleges", "applications", "documents", "payments"] },
+  { label: "Team", modules: ["attendance", "tasks", "meetings", "productivity"] },
   { label: "Insights", modules: ["activities", "reports"] },
   { label: "System", modules: ["settings"] },
 ];
