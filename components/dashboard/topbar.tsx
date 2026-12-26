@@ -4,10 +4,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bell,
   Command,
   Crown,
-  GraduationCap,
+
   LogOut,
   Menu,
   Search,
@@ -17,9 +16,10 @@ import {
   UserCog,
   UserRound,
 } from "lucide-react";
+import { NotificationsBell } from "@/components/dashboard/notifications-bell";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -245,32 +245,7 @@ export function Topbar() {
           )}
         </div>
 
-        {/* Reminders Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="relative" aria-label="Follow-up shortcuts">
-              <Bell className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="flex items-center justify-between">
-              Counsellor reminders <Badge variant="secondary">Today</Badge>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/follow-ups">
-                <Bell className="mr-2 h-4 w-4" />
-                View today&apos;s follow-ups
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/applications">
-                <GraduationCap className="mr-2 h-4 w-4" />
-                Check admission pipeline
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <NotificationsBell />
 
         {/* Profile & Account Dropdown */}
         <DropdownMenu>
