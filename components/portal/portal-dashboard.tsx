@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,12 +14,14 @@ const STAGES = ["Application started","Documents pending","Under verification","
 type DashboardData = { student?: Row; counselor?: { name: string; email: string } | null; applications?: Row[]; documents?: Row[]; meetings?: Row[]; payments?: Row[]; pendingPayments?: Row[]; outstandingAmount?: number; notifications?: Row[]; tickets?: Row[] };
 
 export function PortalDashboard() {
+  const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [ticket, setTicket] = useState({ subject: "", category: "General", priority: "Medium", description: "" });
   const [uploading, setUploading] = useState(false);
   const [docName, setDocName] = useState(""); const [docType, setDocType] = useState("Passport"); const [docApp, setDocApp] = useState(""); const [docFile, setDocFile] = useState<File | null>(null);
+  const [now] = useState(() => Date.now());
 
   async function load() {
     setLoading(true);
@@ -30,7 +33,7 @@ export function PortalDashboard() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, []);
 
-  async function logout() { await fetch("/api/portal/logout", { method: "POST" }); window.location.href = "/portal/login"; }
+  async function logout() { await fetch("/api/portal/logout", { method: "POST" }); router.push("/portal/login"); router.refresh(); }
 
   async function submitTicket(e: React.FormEvent) {
     e.preventDefault();
@@ -77,7 +80,7 @@ export function PortalDashboard() {
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-primary">Student Portal</p>
           <h1 className="text-2xl font-semibold">Welcome, {String(student.name || "Student")}</h1>
-          <p className="text-sm text-slate-500">{String(student.email || "")} · {String(student.course || "No course")} · {String(student.country || "")}</p>
+          <p className="text-sm text-slate-500">{String(student.email || "")} Â· {String(student.course || "No course")} Â· {String(student.country || "")}</p>
         </div>
         <div className="flex gap-2"><Button variant="outline" onClick={()=>void load()}>Refresh</Button><Button variant="outline" onClick={()=>void logout()}>Sign out</Button></div>
       </div>
@@ -87,9 +90,9 @@ export function PortalDashboard() {
       {tab === "overview" && <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card><CardHeader><CardTitle className="text-sm">Application status</CardTitle></CardHeader><CardContent><div className="text-2xl font-semibold">{String(apps[0]?.status || student.status || "N/A")}</div><p className="text-xs text-slate-500 mt-1">{apps[0] ? String(apps[0].program || "") : "No application yet"}</p></CardContent></Card>
         <Card><CardHeader><CardTitle className="text-sm">Pending documents</CardTitle></CardHeader><CardContent><div className="text-2xl font-semibold">{docs.filter(d=>String(d.status).toLowerCase()!=="verified" && String(d.status).toLowerCase()!=="approved").length}</div></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">Outstanding amount</CardTitle></CardHeader><CardContent><div className="text-2xl font-semibold">₹{Number(data.outstandingAmount||0).toLocaleString()}</div></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-sm">Outstanding amount</CardTitle></CardHeader><CardContent><div className="text-2xl font-semibold">â‚¹{Number(data.outstandingAmount||0).toLocaleString()}</div></CardContent></Card>
         <Card><CardHeader><CardTitle className="text-sm">Assigned counselor</CardTitle></CardHeader><CardContent><div className="font-medium">{String(data.counselor?.name || "Not assigned")}</div><p className="text-xs text-slate-500 mt-1">{String(data.counselor?.email || "")}</p></CardContent></Card>
-        <Card className="md:col-span-2"><CardHeader><CardTitle className="text-sm">Upcoming meetings</CardTitle></CardHeader><CardContent className="space-y-2">{meetings.filter(m=>new Date(String(m.start_at)).getTime() >= Date.now()-3600000).slice(0,3).map(m => <div key={String(m.id)} className="rounded-lg border p-3 text-sm"><div className="font-medium">{String(m.title)}</div><div className="text-xs text-slate-500">{new Date(String(m.start_at)).toLocaleString()} · {String(m.mode||"")} {m.meeting_link ? <button className="text-primary underline ml-2" onClick={()=>window.open(String(m.meeting_link),"_blank")}>Join</button> : null}</div></div>)}{meetings.length===0 && <p className="text-sm text-slate-500">No upcoming meetings.</p>}</CardContent></Card>
+        <Card className="md:col-span-2"><CardHeader><CardTitle className="text-sm">Upcoming meetings</CardTitle></CardHeader><CardContent className="space-y-2">{meetings.filter(m=>new Date(String(m.start_at)).getTime() >= now-3600000).slice(0,3).map(m => <div key={String(m.id)} className="rounded-lg border p-3 text-sm"><div className="font-medium">{String(m.title)}</div><div className="text-xs text-slate-500">{new Date(String(m.start_at)).toLocaleString()} Â· {String(m.mode||"")} {m.meeting_link && /^https?:\/\//i.test(String(m.meeting_link)) ? <button className="text-primary underline ml-2" onClick={()=>window.open(String(m.meeting_link),"_blank","noopener,noreferrer")}>Join</button> : null}</div></div>)}{meetings.length===0 && <p className="text-sm text-slate-500">No upcoming meetings.</p>}</CardContent></Card>
         <Card className="md:col-span-2"><CardHeader><CardTitle className="text-sm">Recent notifications</CardTitle></CardHeader><CardContent className="space-y-2">{notifications.slice(0,4).map(n => <div key={String(n.id)} className="rounded-lg border p-3 text-sm"><div className="font-medium">{String(n.title)}</div><div className="text-xs text-slate-500">{String(n.message||"")}</div></div>)}{notifications.length===0 && <p className="text-sm text-slate-500">No notifications.</p>}</CardContent></Card>
       </div>}
 
@@ -98,8 +101,8 @@ export function PortalDashboard() {
           const current = String(a.stage || a.status || "Application started");
           const idx = Math.max(0, STAGES.findIndex(s=>s.toLowerCase()===current.toLowerCase()));
           return <div key={String(a.id)} className="rounded-xl border p-4">
-            <div className="font-medium">{String(a.program || "Application")} <span className="text-slate-400">· {String(a.intake || "")}</span></div>
-            <div className="text-xs text-slate-500 mt-1">Status: {String(a.status||"")} · Stage: {current}</div>
+            <div className="font-medium">{String(a.program || "Application")} <span className="text-slate-400">Â· {String(a.intake || "")}</span></div>
+            <div className="text-xs text-slate-500 mt-1">Status: {String(a.status||"")} Â· Stage: {current}</div>
             <div className="mt-4 space-y-2">{STAGES.map((s,i)=>(<div key={s} className="flex items-center gap-3 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${i<=idx?"bg-emerald-500":"bg-slate-200"}`} /><span className={i<=idx?"text-slate-900":"text-slate-400"}>{s}</span>{i===idx?<span className="ml-auto text-xs text-primary">Current</span>:null}</div>))}</div>
           </div>;
         })}
@@ -119,7 +122,7 @@ export function PortalDashboard() {
         <Card><CardHeader><CardTitle className="text-base">My documents</CardTitle></CardHeader><CardContent className="space-y-2">
           {docs.length===0 ? <p className="text-sm text-slate-500">No documents uploaded.</p> : docs.map(d => (
             <div key={String(d.id)} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-              <div><div className="font-medium">{String(d.name)}</div><div className="text-xs text-slate-500">{String(d.type)} · {String(d.status)}</div></div>
+              <div><div className="font-medium">{String(d.name)}</div><div className="text-xs text-slate-500">{String(d.type)} Â· {String(d.status)}</div></div>
               <div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>void previewDoc(String(d.id))}>Preview</Button></div>
             </div>
           ))}
@@ -127,11 +130,11 @@ export function PortalDashboard() {
       </div>}
 
       {tab === "payments" && <Card><CardHeader><CardTitle className="text-base">Payments</CardTitle></CardHeader><CardContent className="space-y-3">
-        <div className="rounded-lg border bg-slate-50 p-3 text-sm">Outstanding amount: <span className="font-semibold">₹{Number(data.outstandingAmount||0).toLocaleString()}</span></div>
+        <div className="rounded-lg border bg-slate-50 p-3 text-sm">Outstanding amount: <span className="font-semibold">â‚¹{Number(data.outstandingAmount||0).toLocaleString()}</span></div>
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Online payment gateway is not connected in this environment. No payment is marked successful from the portal. Please pay via the office/payment link shared by staff.</div>
         {payments.length===0 ? <p className="text-sm text-slate-500">No payment records.</p> : payments.map(p => (
           <div key={String(p.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-            <div><div className="font-medium">{String(p.currency||"INR")} {String(p.amount)} <span className="text-slate-400">· {String(p.status)}</span></div><div className="text-xs text-slate-500">Due: {String(p.due_date||"-")} · Paid: {String(p.paid_date||"-")} · Ref: {String(p.reference||"-")}</div></div>
+            <div><div className="font-medium">{String(p.currency||"INR")} {String(p.amount)} <span className="text-slate-400">Â· {String(p.status)}</span></div><div className="text-xs text-slate-500">Due: {String(p.due_date||"-")} Â· Paid: {String(p.paid_date||"-")} Â· Ref: {String(p.reference||"-")}</div></div>
             {["paid","success"].includes(String(p.status).toLowerCase()) ? <Button size="sm" variant="outline" onClick={()=>window.open(`/api/portal/payments/${String(p.id)}/receipt`, "_blank")}>Receipt</Button> : <span className="text-xs text-slate-500">Pending</span>}
           </div>
         ))}
@@ -141,10 +144,10 @@ export function PortalDashboard() {
         {meetings.length===0 ? <p className="text-sm text-slate-500">No meetings scheduled.</p> : meetings.map(m => (
           <div key={String(m.id)} className="rounded-lg border p-3 text-sm">
             <div className="font-medium">{String(m.title)}</div>
-            <div className="text-xs text-slate-500">{new Date(String(m.start_at)).toLocaleString()} – {new Date(String(m.end_at)).toLocaleString()} · {String(m.mode||"")} · {String(m.status||"")}</div>
+            <div className="text-xs text-slate-500">{new Date(String(m.start_at)).toLocaleString()} â€“ {new Date(String(m.end_at)).toLocaleString()} Â· {String(m.mode||"")} Â· {String(m.status||"")}</div>
             <div className="text-xs text-slate-500">Location: {String(m.location||"-")}</div>
             <div className="mt-2 flex flex-wrap gap-2">
-              {m.meeting_link ? <Button size="sm" variant="outline" onClick={()=>window.open(String(m.meeting_link),"_blank")}>Join link</Button> : null}
+              {m.meeting_link && /^https?:\/\//i.test(String(m.meeting_link)) ? <Button size="sm" variant="outline" onClick={()=>window.open(String(m.meeting_link),"_blank","noopener,noreferrer")}>Join link</Button> : null}
               <Button size="sm" variant="outline" onClick={()=>void meetingRequest(String(m.id),"reschedule")}>Request reschedule</Button>
               <Button size="sm" variant="outline" onClick={()=>void meetingRequest(String(m.id),"cancel")}>Request cancellation</Button>
             </div>
@@ -166,7 +169,7 @@ export function PortalDashboard() {
           {((data.tickets || []) as Row[]).length===0 ? <p className="text-sm text-slate-500">No tickets yet.</p> : ((data.tickets || []) as Row[]).map(t => (
             <div key={String(t.id)} className="rounded-lg border p-3 text-sm">
               <div className="font-medium">{String(t.subject)}</div>
-              <div className="text-xs text-slate-500">{String(t.category)} · {String(t.priority)} · {String(t.status)}</div>
+              <div className="text-xs text-slate-500">{String(t.category)} Â· {String(t.priority)} Â· {String(t.status)}</div>
               {t.description ? <div className="mt-1 text-xs text-slate-600">{String(t.description)}</div> : null}
             </div>
           ))}
@@ -179,3 +182,4 @@ export function PortalDashboard() {
     </div>
   );
 }
+
